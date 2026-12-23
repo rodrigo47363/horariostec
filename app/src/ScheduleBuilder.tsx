@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +20,7 @@ import {
   GripVertical,
   Layers,
   LockKeyhole,
+  Plus,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -84,13 +85,52 @@ function rankList<T>(
 function BuilderLoading() {
   return <div className="state">Cargando información...</div>;
 }
-function BuilderError({ message }: { message: string }) {
-  return (
-    <div className="state error-state">
-      <strong>Algo no salió bien</strong>
-      <span>{message}</span>
-    </div>
-  );
+type ManualMeeting = { id: string; subject: string; teacher: string; day: number; start: string; end: string };
+const MANUAL_SCHEDULE_KEY = "horariostec:manual-schedule";
+
+function readManualMeetings(): ManualMeeting[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(MANUAL_SCHEDULE_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is ManualMeeting => item && typeof item.id === "string" && typeof item.subject === "string" && typeof item.teacher === "string" && Number.isInteger(item.day) && typeof item.start === "string" && typeof item.end === "string");
+  } catch { return []; }
+}
+
+function ManualSchedule({ message }: { message: string }) {
+  const [meetings, setMeetings] = useState<ManualMeeting[]>(readManualMeetings);
+  const [subject, setSubject] = useState("");
+  const [teacher, setTeacher] = useState("");
+  const [day, setDay] = useState(0);
+  const [start, setStart] = useState("07:00");
+  const [end, setEnd] = useState("08:00");
+  const [formError, setFormError] = useState("");
+  const save = (next: ManualMeeting[]) => {
+    setMeetings(next);
+    localStorage.setItem(MANUAL_SCHEDULE_KEY, JSON.stringify(next));
+  };
+  const addMeeting = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!subject.trim()) return setFormError("Escribe el nombre de la materia.");
+    if (minutes(start) >= minutes(end)) return setFormError("La hora de término debe ser posterior a la de inicio.");
+    if (meetings.some((item) => item.day === day && overlaps(minutes(start), minutes(end), minutes(item.start), minutes(item.end)))) return setFormError("Ese horario se cruza con otra clase del mismo día.");
+    setFormError("");
+    save([...meetings, { id: crypto.randomUUID(), subject: subject.trim(), teacher: teacher.trim(), day, start, end }]);
+    setSubject(""); setTeacher("");
+  };
+  return <section className="container page schedule-page manual-schedule">
+    <div className="schedule-heading"><div><span className="eyebrow">Horario TecNM Saltillo</span><h1>Arma tu horario</h1><p>El catálogo académico vigente no está disponible. No mostraremos materias ni horarios simulados. Puedes consultar las opciones en HazTuHorario y capturar aquí los datos que confirmes.</p></div></div>
+    <div className="manual-source"><strong>Estado del catálogo</strong><span>{message}</span><a href="https://haztuhorario.com/filtros" target="_blank" rel="noopener noreferrer">Abrir generador de horarios en HazTuHorario ↗</a><small>La fuente no ofrece una descarga pública completa del catálogo; confirma cada grupo y horario antes de agregarlo.</small></div>
+    <form className="manual-form" onSubmit={addMeeting}>
+      <label>Materia<input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Nombre confirmado de la materia" required /></label>
+      <label>Docente (opcional)<input value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Nombre del docente" /></label>
+      <label>Día<select value={day} onChange={(e) => setDay(Number(e.target.value))}>{DAY_NAMES.map((name, index) => <option key={name} value={index}>{name}</option>)}</select></label>
+      <label>Inicio<input type="time" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
+      <label>Fin<input type="time" value={end} onChange={(e) => setEnd(e.target.value)} required /></label>
+      <button className="button button-dark" type="submit"><Plus size={16} /> Agregar clase</button>
+      {formError && <p className="manual-form-error" role="alert">{formError}</p>}
+    </form>
+    <div className="manual-week">{DAY_NAMES.map((name, index) => <section className="manual-day" key={name}><h2>{name}</h2>{meetings.filter((item) => item.day === index).sort((a, b) => a.start.localeCompare(b.start)).map((item) => <article className="manual-class" key={item.id}><div><strong>{item.subject}</strong><span>{item.start}–{item.end}</span>{item.teacher && <small>{item.teacher}</small>}</div><button type="button" aria-label={`Eliminar ${item.subject}`} onClick={() => save(meetings.filter((meeting) => meeting.id !== item.id))}><Trash2 size={16} /></button></article>)}{!meetings.some((item) => item.day === index) && <p className="manual-empty">Sin clases agregadas</p>}</section>)}</div>
+  </section>;
 }
 
 function CareerIcon({ career }: { career: Career }) {
@@ -2164,11 +2204,7 @@ export default function ScheduleBuilder() {
       </div>
     );
   if (careersQuery.error && !career)
-    return (
-      <div className="container page">
-        <BuilderError message={careersQuery.error.message} />
-      </div>
-    );
+    return <ManualSchedule message={careersQuery.error.message} />;
   if (!career)
     return (
       <CareerSelection careers={careers} onSelect={chooseCareer} />
@@ -2184,9 +2220,7 @@ export default function ScheduleBuilder() {
         />
       </div>
       {directoryError ? (
-        <div className="container page">
-          <BuilderError message={directoryError.message} />
-        </div>
+        <ManualSchedule message={directoryError.message} />
       ) : directoryPending ? (
         <div className="container page">
           <BuilderLoading />
