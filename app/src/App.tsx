@@ -92,7 +92,7 @@ function Layout({ children }: { children: ReactNode }) {
       <header className="site-header">
         <div className="header-inner">
           <Link to="/" className="brand">
-            <img className="brand-mark" src="/icon.png" alt="" />
+            <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
             <span>
               Horarios<span className="brand-accent">Tec</span>
             </span>

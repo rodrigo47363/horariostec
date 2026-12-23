@@ -1440,7 +1440,7 @@ function ScheduleReport({
     <div className="schedule-report">
       <div className="schedule-report-header">
         <div className="schedule-report-brand">
-          <img src="/icon.png" alt="" />
+          <img src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
           <div>
             <strong>
               Horarios<span>Tec</span>
